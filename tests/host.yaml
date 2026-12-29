@@ -1,0 +1,40 @@
+# The whole UI with a simulated DP100, in a window on a PC. Needs SDL2: esphome run tests/host.yaml
+esphome:
+  name: dp100-simulator
+
+host:
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+packages:
+  ui: !include ../ui/dp100-480x800.yaml
+
+dp100:
+  simulate: true
+
+display:
+  - platform: sdl
+    id: panel
+    dimensions: 480x800
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: sdl
+
+output:
+  - platform: template
+    id: backlight_output
+    type: float
+    write_action:
+      - logger.log: Backlight changed
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    output: backlight_output
