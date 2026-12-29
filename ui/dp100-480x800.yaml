@@ -7,32 +7,22 @@
 # See examples/guition-jc4880p443.yaml.
 
 substitutions:
-  # Files or anything else ESPHome takes as a font
-  font_regular: "gfonts://Roboto@400"
-  font_medium: "gfonts://Roboto@500"
-  font_icons: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+  # Files or anything else ESPHome takes as a font. Digits should all have the same width.
+  font_regular: "gfonts://IBM Plex Sans Condensed@400"
+  font_medium: "gfonts://IBM Plex Sans Condensed@500"
   # How often the readings are redrawn
   screen_update_interval: 200ms
 
-  color_background: "0x0B0E14"
-  color_card: "0x171C26"
-  color_button: "0x2A3140"
-  color_pressed: "0x3D475C"
-  color_text: "0xF2F4F8"
-  color_dim: "0x8D97A8"
-  # As on the DP100: volts yellow, amps green, watts purple
-  color_voltage: "0xFFD23F"
-  color_current: "0x43E08A"
-  color_power: "0xC39BFF"
-  color_accent: "0x3B82F6"
-  color_on: "0x15803D"
-  color_off: "0xC62828"
-
-  icon_monitor: "\U000F012A"
-  icon_presets: "\U000F0570"
-  icon_settings: "\U000F0493"
-  icon_minus: "\U000F0374"
-  icon_plus: "\U000F0415"
+  # The readout looks like an LCD whose backlight comes on with the output
+  color_unlit: "0xB3BCB9"
+  color_lit: "0xFFB21A"
+  color_fault: "0xE5533A"
+  color_body: "0xDDE1E3"
+  color_key: "0xF6F8F8"
+  color_pressed: "0xC3CACD"
+  color_line: "0xC6CCCF"
+  color_ink: "0x1A1D21"
+  color_soft: "0x5C646B"
 
 esphome:
   merge_warnings: false # the widgets below override parts of anchors on purpose
@@ -107,86 +97,105 @@ script:
           const uint8_t fault = ready ? supply->fault() : 0;
           const auto link = supply->link();
 
+          // ---- state ----
+          const bool no_input = fault == dp100::FAULT_UVP || (ready && mode == dp100::MODE_NO_INPUT);
+          const bool limiting = on && mode == dp100::MODE_CC;
+          std::string state;
+          if (link == dp100::Link::PAUSED) {
+            state = "Handed over";
+          } else if (!ready) {
+            state = link == dp100::Link::CONNECTING ? "Connecting" : "Not connected";
+          } else if (no_input) {
+            state = "No input power";
+          } else if (fault != 0) {
+            state = str_sprintf("%s tripped", dp100::fault_name(fault));
+          } else if (on) {
+            state = limiting ? "Constant current" : "Constant voltage";
+          } else {
+            state = "Output off";
+          }
+          const uint32_t light = fault != 0 || no_input ? ${color_fault} : on ? ${color_lit} : ${color_unlit};
+          background(id(readout), light);
+          background(id(bar), light);
+          set(id(state_label), state);
+          set(id(bar_state_label), state);
+
           // ---- readings ----
-          set(id(voltage_label), number("%.3f", supply->voltage()));
-          set(id(current_label), number("%.3f", supply->current()));
-          set(id(power_label), number("%.2f", supply->power()));
-          text_color(id(voltage_label), on ? ${color_voltage} : ${color_dim});
-          text_color(id(current_label), on ? ${color_current} : ${color_dim});
-          text_color(id(power_label), on ? ${color_power} : ${color_dim});
+          const std::string volts_text = number("%.3f", supply->voltage());
+          const std::string amps_text = number("%.3f", supply->current());
+          set(id(voltage_label), volts_text);
+          set(id(current_label), amps_text);
+          set(id(bar_values_label), ready ? volts_text + " V   " + amps_text + " A" : "");
+          set(id(power_label), number("%.2f", supply->power()) + " W");
           set(id(voltage_set_label), ready ? str_sprintf("%.2f V", supply->voltage_setpoint()) : "--");
           set(id(current_set_label), ready ? str_sprintf("%.3f A", supply->current_setpoint()) : "--");
-          set(id(input_label), ready ? str_sprintf("IN %.2f V", supply->input_voltage()) : "");
-          set(id(temperature_label), ready ? str_sprintf("%.0f °C", supply->temperature()) : "");
+          set(id(input_label),
+              ready ? str_sprintf("%.1f V in   %.0f °C", supply->input_voltage(), supply->temperature()) : "");
           const auto &totals = supply->totals();
           const unsigned seconds = totals.seconds();
           set(id(totals_label), str_sprintf("%.4f Ah   %.3f Wh", totals.amp_hours(), totals.watt_hours()));
-          set(id(time_label), str_sprintf("%u:%02u:%02u", seconds / 3600, seconds / 60 % 60, seconds % 60));
-
-          // ---- state ----
-          const char *badge = "OFF";
-          uint32_t badge_color = ${color_button};
-          if (!ready) {
-            badge = "--";
-          } else if (fault != 0) {
-            badge = dp100::fault_name(fault);
-            badge_color = ${color_off};
-          } else if (mode == dp100::MODE_NO_INPUT) {
-            badge = "UVP";
-            badge_color = ${color_off};
-          } else if (on) {
-            badge = mode == dp100::MODE_CC ? "CC" : "CV";
-            // Limiting the current is worth noticing
-            badge_color = mode == dp100::MODE_CC ? 0xB45309 : ${color_on};
-          }
-          set(id(mode_label), badge);
-          background(id(mode_badge), badge_color);
+          set(id(time_label), str_sprintf("on for %u:%02u:%02u", seconds / 3600, seconds / 60 % 60, seconds % 60));
+          // While it limits the current, the current stands out
+          const uint32_t current_color = limiting ? ${color_lit} : ${color_ink};
+          if ((lv_obj_get_style_bg_opa(id(current_row), LV_PART_MAIN) == LV_OPA_COVER) != limiting)
+            lv_obj_set_style_bg_opa(id(current_row), limiting ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
+          text_color(id(current_label), current_color);
+          text_color(id(current_unit), current_color);
+          text_color(id(current_scale_label), current_color);
+          if (!lv_color_eq(lv_obj_get_style_line_color(id(current_line)->obj, LV_PART_MAIN), lv_color_hex(current_color)))
+            lv_obj_set_style_line_color(id(current_line)->obj, lv_color_hex(current_color), LV_PART_MAIN);
 
           // ---- output button ----
           std::string title, detail;
-          uint32_t color = ${color_button};
+          // Dark: turns on. Red: turns off or clears. Pale: nothing to do.
+          uint32_t color = ${color_pressed}, title_color = ${color_soft};
           if (link == dp100::Link::PAUSED) {
             title = "Take control";
             detail = "The DP100's own buttons are in use";
-            color = ${color_accent};
+            color = ${color_ink};
           } else if (!ready) {
             title = link == dp100::Link::CONNECTING ? "Connecting" : "Not connected";
             detail = link == dp100::Link::NO_ANSWER ? "The DP100 does not answer" : "";
-          } else if (fault == dp100::FAULT_UVP || mode == dp100::MODE_NO_INPUT) {
-            title = "No input power";
+          } else if (no_input) {
+            title = "Cannot turn on";
             detail = dp100::fault_description(dp100::FAULT_UVP);
           } else if (fault != 0) {
             title = str_sprintf("Clear %s", dp100::fault_name(fault));
             detail = dp100::fault_description(fault);
-            color = ${color_off};
+            color = ${color_fault};
           } else if (on) {
             title = "Turn off";
-            detail = "Output is on";
-            color = ${color_off};
+            color = ${color_fault};
           } else {
             title = "Hold to turn on";
             detail = str_sprintf("%.2f V, up to %.3f A", supply->voltage_setpoint(), supply->current_setpoint());
-            color = ${color_on};
+            color = ${color_ink};
           }
+          if (color == ${color_ink})
+            title_color = ${color_key};
+          else if (color == ${color_fault})
+            title_color = ${color_ink};
           set(id(output_label), title);
           set(id(output_detail_label), detail);
+          lv_obj_set_y(id(output_label), detail.empty() ? 0 : -15);
           background(id(output_button), color);
+          text_color(id(output_label), title_color);
+          text_color(id(output_detail_label), title_color);
 
           // ---- graph ----
-          hide(id(graph_plot), !ready);
-          hide(id(connect_hint), ready);
+          hide(id(readings), !ready);
+          hide(id(connect_hint_label), ready);
           set(id(connect_hint_label),
               link == dp100::Link::PAUSED
-                  ? "Use the buttons on the DP100.\nThe output stays as it is."
-                  : "Set the DP100 to USBD mode:\ndouble-tap the left button on its main screen.\nThen connect "
-                    "its USB-A port to the\nhigh speed USB-C port of this screen.");
+                  ? "Use the buttons on the DP100. The output stays as it is."
+                  : "Double-tap the left button on the DP100 to set it to USBD mode. Then connect its USB-A port to "
+                    "the high speed USB-C port of this screen.");
           const auto window = static_cast<dp100::Window>(id(ui_window));
           const auto &history = supply->history();
           const uint32_t version = history.version(window) * 4 + window;
           if (ready && version != id(ui_shown_graph)) {
             id(ui_shown_graph) = version;
             static const char *const WINDOWS[] = {"1 min", "10 min", "1 hour"};
-            set(id(window_label), WINDOWS[window]);
             // The next of 1, 2, 5, 10, ... above the peak
             const auto scale = [](uint32_t peak, uint32_t start) {
               uint32_t top = start;
@@ -195,13 +204,13 @@ script:
               return top;
             };
             const auto draw = [&](LvLineType *line, dp100::Trace trace, uint32_t top) {
-              const auto points = history.line(window, trace, 432, 150, top);
+              const auto points = history.line(window, trace, 448, 50, top);
               FixedVector<lv_point_precise_t> shape;
               shape.init(points.size());
               for (const auto &point : points) {
                 lv_point_precise_t p;
                 p.x = point.x;
-                p.y = point.y;
+                p.y = point.y + 1;
                 shape.push_back(p);
               }
               line->set_points(std::move(shape));
@@ -210,9 +219,10 @@ script:
             const uint32_t amps = scale(history.max(window, dp100::TRACE_CURRENT), 10);
             draw(id(voltage_line), dp100::TRACE_VOLTAGE, volts);
             draw(id(current_line), dp100::TRACE_CURRENT, amps);
-            set(id(voltage_scale_label), str_sprintf("%u V", (unsigned) volts / 1000));
-            set(id(current_scale_label), amps < 1000 ? str_sprintf("%u mA", (unsigned) amps)
-                                                    : str_sprintf("%u A", (unsigned) amps / 1000));
+            set(id(voltage_scale_label), str_sprintf("%u V, %s", (unsigned) volts / 1000, WINDOWS[window]));
+            set(id(current_scale_label), amps < 1000
+                                               ? str_sprintf("%u mA, %s", (unsigned) amps, WINDOWS[window])
+                                               : str_sprintf("%u A, %s", (unsigned) amps / 1000, WINDOWS[window]));
           }
 
           // ---- presets and settings ----
@@ -226,10 +236,13 @@ script:
                                      id(preset_5), id(preset_6), id(preset_7), id(preset_8), id(preset_9)};
           for (int i = 0; i < dp100::PRESET_COUNT; i++) {
             const auto &preset = driver.preset(i);
-            // The labels of a card, in the order they are defined in
+            // The labels of a row, in the order they are defined in
             set(lv_obj_get_child(cards[i], 1), ready ? str_sprintf("%.2f V", preset.voltage_mv * 1e-3f) : "--");
             set(lv_obj_get_child(cards[i], 2), ready ? str_sprintf("%.3f A", preset.current_ma * 1e-3f) : "--");
-            lv_obj_set_state(cards[i], LV_STATE_CHECKED, ready && setpoints.preset == i);
+            const bool active = ready && setpoints.preset == i;
+            lv_obj_set_state(cards[i], LV_STATE_CHECKED, active);
+            for (int label = 0; label < 3; label++)
+              text_color(lv_obj_get_child(cards[i], label), active ? ${color_key} : ${color_ink});
           }
           const auto &preset = driver.preset(id(ui_preset));
           set(id(preset_title), str_sprintf("Preset %d", id(ui_preset)));
@@ -302,6 +315,13 @@ script:
           lv_obj_set_state(id(nav_monitor), LV_STATE_CHECKED, page == 0);
           lv_obj_set_state(id(nav_presets), LV_STATE_CHECKED, page == 1);
           lv_obj_set_state(id(nav_settings), LV_STATE_CHECKED, page == 2);
+      - script.execute: show_bar
+
+  # The readings in short, wherever the large ones are not visible
+  - id: show_bar
+    then:
+      - lambda: |-
+          lv_obj_set_hidden(id(bar), lv_obj_has_state(id(nav_monitor), LV_STATE_CHECKED) && lv_obj_is_hidden(id(keypad)));
 
   # ---- setpoints ----
 
@@ -367,8 +387,9 @@ script:
                 lv_label_set_text(id(keypad_unit), UNITS[field]);
                 lv_label_set_text(id(keypad_hint), hint.c_str());
                 lv_label_set_text(id(keypad_entry), "0");
-                lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(${color_dim}), LV_PART_MAIN);
+                lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(${color_soft}), LV_PART_MAIN);
             - lvgl.widget.show: keypad
+            - script.execute: show_bar
           else:
             - script.execute:
                 id: show_message
@@ -397,6 +418,7 @@ script:
               break;
             case 'X':
               lv_obj_set_hidden(id(keypad), true);
+              id(show_bar)->execute();
               return;
             case '.':
               if (dot == std::string::npos)
@@ -414,6 +436,7 @@ script:
                                               : value <= 105 && supply->set_opp(value);
               if (taken) {
                 lv_obj_set_hidden(id(keypad), true);
+                id(show_bar)->execute();
                 id(refresh)->execute();
               } else if (field == 4) {
                 id(show_message)->execute("OPP goes up to 105 W");
@@ -429,7 +452,7 @@ script:
               break;
           }
           lv_label_set_text(id(keypad_entry), text.empty() ? "0" : text.c_str());
-          lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(text.empty() ? ${color_dim} : ${color_text}),
+          lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(text.empty() ? ${color_soft} : ${color_ink}),
                                       LV_PART_MAIN);
 
   # ---- presets and settings ----
@@ -475,49 +498,34 @@ script:
 font:
   - file: ${font_medium}
     id: font_reading
-    size: 68
+    size: 112
     glyphs: "0123456789.-"
   - file: ${font_medium}
-    id: font_power
-    size: 44
+    id: font_unit
+    size: 48
     glyphs: "0123456789.-VAW"
   - file: ${font_medium}
-    id: font_large
-    size: 30
+    id: font_title
+    size: 34
     glyphsets: [GF_Latin_Kernel]
-    glyphs: "°"
-  - file: ${font_regular}
+    glyphs: "°−"
+  - file: ${font_medium}
     id: font_normal
-    size: 24
+    size: 26
     glyphsets: [GF_Latin_Kernel]
-    glyphs: "°"
+    glyphs: "°−"
   - file: ${font_regular}
     id: font_small
-    size: 20
+    size: 21
     glyphsets: [GF_Latin_Kernel]
     glyphs: "°"
-  - file: ${font_icons}
-    id: font_icon
-    size: 32
-    glyphs:
-      - ${icon_monitor}
-      - ${icon_presets}
-      - ${icon_settings}
-      - ${icon_minus}
-      - ${icon_plus}
 
 lvgl:
   log_level: WARN
-  bg_color: ${color_background}
+  bg_color: ${color_body}
   default_font: font_normal
 
   style_definitions:
-    - id: card
-      bg_color: ${color_card}
-      bg_opa: COVER
-      radius: 14
-      border_width: 0
-      pad_all: 0
     - id: plain
       bg_opa: TRANSP
       border_width: 0
@@ -526,15 +534,14 @@ lvgl:
 
   theme:
     label:
-      text_color: ${color_text}
+      text_color: ${color_ink}
     button:
-      bg_color: ${color_button}
+      bg_color: ${color_key}
       bg_opa: COVER
       bg_grad_dir: NONE
-      radius: 10
+      radius: 8
       border_width: 0
       shadow_width: 0
-      text_color: ${color_text}
       pad_all: 0
       pressed:
         bg_color: ${color_pressed}
@@ -542,396 +549,303 @@ lvgl:
   pages:
     # ================ monitor ================
     - id: monitor_page
-      bg_color: ${color_background}
+      bg_color: ${color_body}
       scrollable: false
       widgets:
-        # ---- voltage ----
         - obj:
-            styles: card
-            x: 12
-            y: 52
-            width: 456
-            height: 122
-            scrollable: false
-            widgets:
-              - label:
-                  id: voltage_label
-                  align: LEFT_MID
-                  x: 12
-                  text: "--"
-                  text_font: font_reading
-              - label:
-                  align: TOP_LEFT
-                  x: 240
-                  y: 60
-                  text: "V"
-                  text_font: font_normal
-                  text_color: ${color_dim}
-              - button:
-                  align: TOP_RIGHT
-                  x: -8
-                  y: 8
-                  width: 184
-                  height: 50
-                  on_click:
-                    - script.execute:
-                        id: open_keypad
-                        field: 0
-                  widgets:
-                    - label:
-                        id: voltage_set_label
-                        align: CENTER
-                        text: "--"
-                        text_font: font_large
-                        text_color: ${color_voltage}
-              - button:
-                  align: TOP_RIGHT
-                  x: -128
-                  y: 64
-                  width: 64
-                  height: 50
-                  on_short_click: &voltage_down
-                    - script.execute:
-                        id: step_voltage
-                        direction: -1
-                  on_long_press_repeat: *voltage_down
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text: ${icon_minus}
-                        text_font: font_icon
-              - button:
-                  align: TOP_RIGHT
-                  x: -76
-                  y: 64
-                  width: 48
-                  height: 50
-                  bg_opa: TRANSP
-                  on_click:
-                    - lambda: |-
-                        static const char *const NAMES[] = {"0.01", "0.1", "1"};
-                        id(ui_voltage_step) = (id(ui_voltage_step) + 1) % 3;
-                        lv_label_set_text(id(voltage_step_label), NAMES[id(ui_voltage_step)]);
-                  widgets:
-                    - label:
-                        id: voltage_step_label
-                        align: CENTER
-                        text: "0.1"
-                        text_font: font_small
-                        text_color: ${color_dim}
-              - button:
-                  align: TOP_RIGHT
-                  x: -8
-                  y: 64
-                  width: 64
-                  height: 50
-                  on_short_click: &voltage_up
-                    - script.execute:
-                        id: step_voltage
-                        direction: 1
-                  on_long_press_repeat: *voltage_up
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text: ${icon_plus}
-                        text_font: font_icon
-        # ---- current ----
-        - obj:
-            styles: card
-            x: 12
-            y: 182
-            width: 456
-            height: 122
-            scrollable: false
-            widgets:
-              - label:
-                  id: current_label
-                  align: LEFT_MID
-                  x: 12
-                  text: "--"
-                  text_font: font_reading
-              - label:
-                  align: TOP_LEFT
-                  x: 240
-                  y: 60
-                  text: "A"
-                  text_font: font_normal
-                  text_color: ${color_dim}
-              - button:
-                  align: TOP_RIGHT
-                  x: -8
-                  y: 8
-                  width: 184
-                  height: 50
-                  on_click:
-                    - script.execute:
-                        id: open_keypad
-                        field: 1
-                  widgets:
-                    - label:
-                        id: current_set_label
-                        align: CENTER
-                        text: "--"
-                        text_font: font_large
-                        text_color: ${color_current}
-              - button:
-                  align: TOP_RIGHT
-                  x: -128
-                  y: 64
-                  width: 64
-                  height: 50
-                  on_short_click: &current_down
-                    - script.execute:
-                        id: step_current
-                        direction: -1
-                  on_long_press_repeat: *current_down
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text: ${icon_minus}
-                        text_font: font_icon
-              - button:
-                  align: TOP_RIGHT
-                  x: -76
-                  y: 64
-                  width: 48
-                  height: 50
-                  bg_opa: TRANSP
-                  on_click:
-                    - lambda: |-
-                        static const char *const NAMES[] = {"0.001", "0.01", "0.1", "1"};
-                        id(ui_current_step) = (id(ui_current_step) + 1) % 4;
-                        lv_label_set_text(id(current_step_label), NAMES[id(ui_current_step)]);
-                  widgets:
-                    - label:
-                        id: current_step_label
-                        align: CENTER
-                        text: "0.01"
-                        text_font: font_small
-                        text_color: ${color_dim}
-              - button:
-                  align: TOP_RIGHT
-                  x: -8
-                  y: 64
-                  width: 64
-                  height: 50
-                  on_short_click: &current_up
-                    - script.execute:
-                        id: step_current
-                        direction: 1
-                  on_long_press_repeat: *current_up
-                  widgets:
-                    - label:
-                        align: CENTER
-                        text: ${icon_plus}
-                        text_font: font_icon
-        # ---- power and totals ----
-        - obj:
-            styles: card
-            x: 12
-            y: 312
-            width: 456
-            height: 72
+            id: readout
+            x: 0
+            y: 0
+            width: 480
+            height: 448
+            bg_color: ${color_unlit}
+            bg_opa: COVER
+            border_width: 0
+            radius: 0
+            pad_all: 0
             scrollable: false
             clickable: true
+            on_short_click:
+              - lambda: id(ui_window) = (id(ui_window) + 1) % 3;
+              - script.execute: refresh
             on_long_press:
               - lambda: id(psu)->reset_totals();
               - script.execute: refresh
-              - script.execute:
-                  id: show_message
-                  text: "Totals reset"
+              - script.execute: {id: show_message, text: "Counters reset"}
             widgets:
               - label:
-                  id: power_label
-                  align: LEFT_MID
-                  x: 12
-                  text: "--"
-                  text_font: font_power
-              - label:
-                  align: TOP_LEFT
-                  x: 158
-                  y: 28
-                  text: "W"
-                  text_font: font_normal
-                  text_color: ${color_dim}
-              - label:
-                  id: totals_label
-                  align: TOP_RIGHT
-                  x: -14
+                  id: state_label
+                  x: 16
                   y: 10
                   text: ""
-                  text_font: font_small
               - label:
-                  id: time_label
-                  align: BOTTOM_RIGHT
-                  x: -14
-                  y: -10
+                  id: input_label
+                  align: TOP_RIGHT
+                  x: -16
+                  y: 14
                   text: ""
                   text_font: font_small
-                  text_color: ${color_dim}
-        # ---- graph ----
-        - obj:
-            styles: card
-            x: 12
-            y: 392
-            width: 456
-            height: 210
-            scrollable: false
-            clickable: true
-            on_click:
-              - lambda: id(ui_window) = (id(ui_window) + 1) % 3;
-              - script.execute: refresh
-            widgets:
+              - label:
+                  id: connect_hint_label
+                  x: 16
+                  y: 120
+                  width: 430
+                  long_mode: WRAP
+                  text: ""
+                  text_font: font_title
+                  text_line_space: 6
               - obj:
-                  id: graph_plot
+                  id: readings
                   styles: plain
-                  width: 100%
-                  height: 100%
+                  y: 46
+                  width: 480
+                  height: 402
                   scrollable: false
                   clickable: false
                   hidden: true
                   widgets:
-                    - label:
-                        id: voltage_scale_label
-                        align: TOP_LEFT
+                    # ---- voltage ----
+                    - label: &reading
+                        id: voltage_label
                         x: 12
-                        y: 10
-                        text: ""
-                        text_font: font_small
-                        text_color: ${color_voltage}
-                    - label:
-                        id: window_label
-                        align: TOP_MID
-                        y: 10
-                        text: ""
-                        text_font: font_small
-                        text_color: ${color_dim}
-                    - label:
-                        id: current_scale_label
+                        y: -12
+                        text: "--"
+                        text_font: font_reading
+                    - label: &unit
                         align: TOP_RIGHT
-                        x: -12
-                        y: 10
+                        x: -16
+                        y: 6
+                        text: "V"
+                        text_font: font_unit
+                    - label: &scale
+                        id: voltage_scale_label
+                        align: TOP_RIGHT
+                        x: -16
+                        y: 80
                         text: ""
                         text_font: font_small
-                        text_color: ${color_current}
-                    - obj: &grid_line
-                        x: 12
-                        y: 44
-                        width: 432
-                        height: 1
-                        bg_color: ${color_button}
-                        bg_opa: COVER
-                        border_width: 0
-                        radius: 0
-                        pad_all: 0
-                        clickable: false
-                    - obj:
-                        <<: *grid_line
-                        y: 118
-                    - obj:
-                        <<: *grid_line
-                        y: 193
-                    - line:
-                        id: current_line
-                        x: 12
-                        y: 44
-                        width: 432
-                        height: 152
-                        line_width: 2
-                        line_color: ${color_current}
-                        clickable: false
-                        points: ["0, 0", "0, 0"]
-                    - line:
+                    - line: &trace
                         id: voltage_line
-                        x: 12
-                        y: 44
-                        width: 432
-                        height: 152
-                        line_width: 2
-                        line_color: ${color_voltage}
+                        x: 16
+                        y: 110
+                        width: 450
+                        height: 54
+                        line_width: 3
+                        line_color: ${color_ink}
                         clickable: false
                         points: ["0, 0", "0, 0"]
-              - obj:
-                  id: connect_hint
-                  styles: plain
-                  width: 100%
-                  height: 100%
-                  scrollable: false
-                  clickable: false
-                  widgets:
+                    # ---- current ----
+                    - obj:
+                        id: current_row
+                        styles: plain
+                        y: 170
+                        width: 480
+                        height: 172
+                        bg_color: ${color_ink}
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label: {<<: *reading, id: current_label}
+                          - label: {<<: *unit, id: current_unit, text: "A"}
+                          - label: {<<: *scale, id: current_scale_label}
+                          - line: {<<: *trace, id: current_line}
+                    # ---- power and counters ----
                     - label:
-                        id: connect_hint_label
-                        align: CENTER
+                        id: power_label
+                        x: 16
+                        y: 350
                         text: ""
-                        text_align: CENTER
+                        text_font: font_title
+                    - label:
+                        id: totals_label
+                        align: TOP_RIGHT
+                        x: -16
+                        y: 345
+                        text: ""
                         text_font: font_small
-                        text_color: ${color_dim}
-                        text_line_space: 8
+                    - label:
+                        id: time_label
+                        align: TOP_RIGHT
+                        x: -16
+                        y: 370
+                        text: ""
+                        text_font: font_small
+        # ---- setpoints ----
+        - button:
+            x: 12
+            y: 458
+            width: 76
+            height: 66
+            on_short_click: &voltage_down
+              - script.execute: {id: step_voltage, direction: -1}
+            on_long_press_repeat: *voltage_down
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "−"
+                  text_font: font_title
+        - button:
+            x: 92
+            y: 458
+            width: 196
+            height: 66
+            on_click:
+              - script.execute: {id: open_keypad, field: 0}
+            widgets:
+              - label:
+                  id: voltage_set_label
+                  align: CENTER
+                  text: "--"
+                  text_font: font_title
+        - button:
+            x: 292
+            y: 458
+            width: 76
+            height: 66
+            on_short_click: &voltage_up
+              - script.execute: {id: step_voltage, direction: 1}
+            on_long_press_repeat: *voltage_up
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "+"
+                  text_font: font_title
+        - button:
+            x: 376
+            y: 458
+            width: 92
+            height: 66
+            bg_opa: TRANSP
+            on_click:
+              - lambda: |-
+                  static const char *const NAMES[] = {"0.01", "0.1", "1"};
+                  id(ui_voltage_step) = (id(ui_voltage_step) + 1) % 3;
+                  lv_label_set_text(id(voltage_step_label), NAMES[id(ui_voltage_step)]);
+            widgets:
+              - label:
+                  align: CENTER
+                  y: -13
+                  text: "step"
+                  text_font: font_small
+                  text_color: ${color_soft}
+              - label:
+                  id: voltage_step_label
+                  align: CENTER
+                  y: 11
+                  text: "0.1"
+        - button:
+            x: 12
+            y: 530
+            width: 76
+            height: 66
+            on_short_click: &current_down
+              - script.execute: {id: step_current, direction: -1}
+            on_long_press_repeat: *current_down
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "−"
+                  text_font: font_title
+        - button:
+            x: 92
+            y: 530
+            width: 196
+            height: 66
+            on_click:
+              - script.execute: {id: open_keypad, field: 1}
+            widgets:
+              - label:
+                  id: current_set_label
+                  align: CENTER
+                  text: "--"
+                  text_font: font_title
+        - button:
+            x: 292
+            y: 530
+            width: 76
+            height: 66
+            on_short_click: &current_up
+              - script.execute: {id: step_current, direction: 1}
+            on_long_press_repeat: *current_up
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "+"
+                  text_font: font_title
+        - button:
+            x: 376
+            y: 530
+            width: 92
+            height: 66
+            bg_opa: TRANSP
+            on_click:
+              - lambda: |-
+                  static const char *const NAMES[] = {"0.001", "0.01", "0.1", "1"};
+                  id(ui_current_step) = (id(ui_current_step) + 1) % 4;
+                  lv_label_set_text(id(current_step_label), NAMES[id(ui_current_step)]);
+            widgets:
+              - label:
+                  align: CENTER
+                  y: -13
+                  text: "step"
+                  text_font: font_small
+                  text_color: ${color_soft}
+              - label:
+                  id: current_step_label
+                  align: CENTER
+                  y: 11
+                  text: "0.01"
 
     # ================ presets ================
     - id: presets_page
-      bg_color: ${color_background}
+      bg_color: ${color_body}
       scrollable: false
       widgets:
-        - button: &preset_card
+        - button: &preset
             id: preset_0
-            x: 12
-            y: 52
-            width: 222
-            height: 104
-            bg_color: ${color_card}
-            radius: 14
-            border_width: 2
-            border_color: ${color_card}
+            x: 0
+            y: 54
+            width: 480
+            height: 54
+            bg_opa: TRANSP
+            radius: 0
+            border_width: 1
+            border_side: BOTTOM
+            border_color: ${color_line}
+            pressed:
+              bg_opa: COVER
             checked:
-              bg_color: ${color_card}
-              border_color: ${color_accent}
+              bg_opa: COVER
+              bg_color: ${color_ink}
             on_click:
-              - script.execute:
-                  id: open_preset
-                  index: 0
+              - script.execute: {id: open_preset, index: 0}
             widgets:
-              - label:
-                  align: TOP_LEFT
-                  x: 14
-                  y: 10
+              - label: &preset_number
+                  align: LEFT_MID
+                  x: 20
                   text: "0"
-                  text_font: font_normal
-                  text_color: ${color_dim}
               - label: &preset_voltage
-                  align: TOP_RIGHT
-                  x: -14
-                  y: 12
+                  align: RIGHT_MID
+                  x: -210
                   text: "--"
-                  text_font: font_large
-                  text_color: ${color_voltage}
               - label: &preset_current
-                  align: BOTTOM_RIGHT
-                  x: -14
-                  y: -10
+                  align: RIGHT_MID
+                  x: -20
                   text: "--"
-                  text_font: font_large
-                  text_color: ${color_current}
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_1
-            x: 246
+            y: 108
             on_click:
               - script.execute: {id: open_preset, index: 1}
             widgets:
-              - label: &preset_number
-                  align: TOP_LEFT
-                  x: 14
-                  y: 10
-                  text: "1"
-                  text_font: font_normal
-                  text_color: ${color_dim}
+              - label: {<<: *preset_number, text: "1"}
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_2
-            y: 164
+            y: 162
             on_click:
               - script.execute: {id: open_preset, index: 2}
             widgets:
@@ -939,10 +853,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_3
-            x: 246
-            y: 164
+            y: 216
             on_click:
               - script.execute: {id: open_preset, index: 3}
             widgets:
@@ -950,9 +863,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_4
-            y: 276
+            y: 270
             on_click:
               - script.execute: {id: open_preset, index: 4}
             widgets:
@@ -960,10 +873,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_5
-            x: 246
-            y: 276
+            y: 324
             on_click:
               - script.execute: {id: open_preset, index: 5}
             widgets:
@@ -971,9 +883,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_6
-            y: 388
+            y: 378
             on_click:
               - script.execute: {id: open_preset, index: 6}
             widgets:
@@ -981,10 +893,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_7
-            x: 246
-            y: 388
+            y: 432
             on_click:
               - script.execute: {id: open_preset, index: 7}
             widgets:
@@ -992,9 +903,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_8
-            y: 500
+            y: 486
             on_click:
               - script.execute: {id: open_preset, index: 8}
             widgets:
@@ -1002,10 +913,9 @@ lvgl:
               - label: *preset_voltage
               - label: *preset_current
         - button:
-            <<: *preset_card
+            <<: *preset
             id: preset_9
-            x: 246
-            y: 500
+            y: 540
             on_click:
               - script.execute: {id: open_preset, index: 9}
             widgets:
@@ -1015,40 +925,48 @@ lvgl:
 
     # ================ settings ================
     - id: settings_page
-      bg_color: ${color_background}
+      bg_color: ${color_body}
       scrollable: false
       widgets:
         - obj:
             styles: plain
-            x: 12
-            y: 52
-            width: 456
-            height: 550
+            x: 0
+            y: 54
+            width: 480
+            height: 544
             scroll_dir: VER
             scrollbar_mode: "OFF"
             layout:
               type: flex
               flex_flow: COLUMN
-              pad_row: 6
+              pad_row: 0
             widgets:
               - label:
                   id: limits_label
                   text: "Limits"
                   text_font: font_small
-                  text_color: ${color_dim}
+                  text_color: ${color_soft}
+                  pad_left: 20
+                  pad_top: 14
+                  pad_bottom: 4
               - obj: &row
-                  styles: card
-                  width: 456
-                  height: 60
+                  width: 480
+                  height: 62
+                  bg_opa: TRANSP
+                  radius: 0
+                  border_width: 1
+                  border_side: BOTTOM
+                  border_color: ${color_line}
+                  pad_all: 0
                   scrollable: false
                   widgets:
                     - label: &row_name
                         align: LEFT_MID
-                        x: 14
+                        x: 20
                         text: "Voltage (OVP)"
                     - button: &row_button
                         align: RIGHT_MID
-                        x: -6
+                        x: -12
                         width: 160
                         height: 48
                         on_click:
@@ -1074,7 +992,10 @@ lvgl:
               - label:
                   text: "DP100"
                   text_font: font_small
-                  text_color: ${color_dim}
+                  text_color: ${color_soft}
+                  pad_left: 20
+                  pad_top: 14
+                  pad_bottom: 4
               - obj:
                   <<: *row
                   widgets:
@@ -1094,7 +1015,7 @@ lvgl:
                     - label: {<<: *row_name, text: "Temperature (OTP)"}
                     - button: &row_minus
                         align: RIGHT_MID
-                        x: -118
+                        x: -132
                         width: 48
                         height: 48
                         on_click:
@@ -1102,18 +1023,18 @@ lvgl:
                         widgets:
                           - label: &minus_icon
                               align: CENTER
-                              text: ${icon_minus}
-                              text_font: font_icon
+                              text: "−"
+                              text_font: font_title
                     - label: &row_value
                         id: otp_label
                         align: RIGHT_MID
-                        x: -54
-                        width: 64
+                        x: -62
+                        width: 68
                         text_align: CENTER
                         text: "--"
                     - button: &row_plus
                         align: RIGHT_MID
-                        x: -6
+                        x: -12
                         width: 48
                         height: 48
                         on_click:
@@ -1121,8 +1042,8 @@ lvgl:
                         widgets:
                           - label: &plus_icon
                               align: CENTER
-                              text: ${icon_plus}
-                              text_font: font_icon
+                              text: "+"
+                              text_font: font_title
               - obj:
                   <<: *row
                   id: reverse_row
@@ -1131,13 +1052,13 @@ lvgl:
                     - switch: &row_switch
                         id: reverse_switch
                         align: RIGHT_MID
-                        x: -12
+                        x: -16
                         width: 72
                         height: 38
-                        bg_color: ${color_button}
+                        bg_color: ${color_pressed}
                         indicator:
                           checked:
-                            bg_color: ${color_accent}
+                            bg_color: ${color_ink}
                         on_change:
                           - script.execute: {id: change_system, setting: 3, value: !lambda "return x;"}
               - obj:
@@ -1201,7 +1122,10 @@ lvgl:
               - label:
                   text: "This screen"
                   text_font: font_small
-                  text_color: ${color_dim}
+                  text_color: ${color_soft}
+                  pad_left: 20
+                  pad_top: 14
+                  pad_bottom: 4
               - obj:
                   <<: *row
                   widgets:
@@ -1214,12 +1138,12 @@ lvgl:
                         min_value: 5
                         max_value: 100
                         value: 100
-                        bg_color: ${color_button}
+                        bg_color: ${color_pressed}
                         bg_opa: COVER
                         indicator:
-                          bg_color: ${color_accent}
+                          bg_color: ${color_ink}
                         knob:
-                          bg_color: ${color_text}
+                          bg_color: ${color_key}
                           pad_all: 8
                         on_change:
                           - light.turn_on:
@@ -1230,54 +1154,49 @@ lvgl:
                   id: device_label
                   text: ""
                   text_font: font_small
-                  text_color: ${color_dim}
+                  text_color: ${color_soft}
+                  pad_left: 20
+                  pad_top: 14
+                  pad_bottom: 4
 
   # Always visible: turning off must never be more than one touch away
   top_layer:
     scrollable: false
     widgets:
-      - label:
-          id: input_label
-          x: 20
-          y: 12
-          text: ""
-          text_font: font_normal
-          text_color: ${color_dim}
-      - label:
-          id: temperature_label
-          align: TOP_MID
-          y: 12
-          text: ""
-          text_font: font_normal
-          text_color: ${color_dim}
       - obj:
-          id: mode_badge
-          align: TOP_RIGHT
-          x: -12
-          y: 6
-          width: 92
-          height: 38
-          radius: 19
-          bg_color: ${color_button}
+          id: bar
+          x: 0
+          y: 0
+          width: 480
+          height: 54
+          bg_color: ${color_unlit}
           bg_opa: COVER
           border_width: 0
+          radius: 0
           pad_all: 0
           scrollable: false
+          hidden: true
           widgets:
             - label:
-                id: mode_label
-                align: CENTER
-                text: "--"
-                text_font: font_normal
+                id: bar_state_label
+                align: LEFT_MID
+                x: 20
+                text: ""
+                text_font: font_small
+            - label:
+                id: bar_values_label
+                align: RIGHT_MID
+                x: -20
+                text: ""
       - button:
           id: output_button
           x: 12
-          y: 610
+          y: 612
           width: 456
-          height: 104
-          radius: 14
+          height: 100
+          bg_color: ${color_pressed}
           pressed:
-            bg_opa: 80%
+            bg_opa: 85%
           # Everything but turning on acts at once
           on_press:
             - lambda: |-
@@ -1301,9 +1220,9 @@ lvgl:
             - label:
                 id: output_label
                 align: CENTER
-                y: -16
+                y: -15
                 text: ""
-                text_font: font_large
+                text_font: font_title
             - label:
                 id: output_detail_label
                 align: CENTER
@@ -1313,61 +1232,54 @@ lvgl:
       - button: &nav_button
           id: nav_monitor
           x: 12
-          y: 722
-          width: 146
-          height: 70
+          y: 724
+          width: 148
+          height: 64
           bg_opa: TRANSP
-          opa: 55%
+          radius: 0
+          border_width: 4
+          border_side: BOTTOM
+          border_color: ${color_body}
           state:
             checked: true
           checked:
-            opa: COVER
-            bg_opa: COVER
-            bg_color: ${color_card}
+            bg_opa: TRANSP
+            border_color: ${color_ink}
           on_click:
             - script.execute: {id: show_page, page: 0}
           widgets:
-            - label: &nav_icon
-                align: TOP_MID
-                y: 6
-                text: ${icon_monitor}
-                text_font: font_icon
             - label: &nav_name
-                align: BOTTOM_MID
-                y: -6
+                align: CENTER
                 text: "Monitor"
-                text_font: font_small
       - button:
           <<: *nav_button
           id: nav_presets
-          x: 167
+          x: 166
           state:
             checked: false
           on_click:
             - script.execute: {id: show_page, page: 1}
           widgets:
-            - label: {<<: *nav_icon, text: "${icon_presets}"}
             - label: {<<: *nav_name, text: "Presets"}
       - button:
           <<: *nav_button
           id: nav_settings
-          x: 322
+          x: 320
           state:
             checked: false
           on_click:
             - script.execute: {id: show_page, page: 2}
           widgets:
-            - label: {<<: *nav_icon, text: "${icon_settings}"}
             - label: {<<: *nav_name, text: "Settings"}
 
       # ================ preset dialog ================
-      - obj:
+      - obj: &sheet
           id: preset_dialog
           x: 0
-          y: 48
+          y: 54
           width: 480
-          height: 558
-          bg_color: ${color_background}
+          height: 550
+          bg_color: ${color_body}
           bg_opa: COVER
           border_width: 0
           radius: 0
@@ -1377,61 +1289,50 @@ lvgl:
           widgets:
             - label:
                 id: preset_title
-                align: TOP_LEFT
                 x: 20
-                y: 14
+                y: 18
                 text: ""
-                text_font: font_large
-            - obj:
-                styles: card
-                x: 12
-                y: 66
-                width: 456
-                height: 220
-                scrollable: false
-                widgets:
-                  - label:
-                      x: 14
-                      y: 54
-                      text: "Voltage\nCurrent\nOVP\nOCP"
-                      text_line_space: 10
-                      text_color: ${color_dim}
-                  - label:
-                      align: TOP_RIGHT
-                      x: -170
-                      y: 14
-                      text: "Stored"
-                      text_font: font_small
-                      text_color: ${color_dim}
-                  - label:
-                      id: preset_values
-                      align: TOP_RIGHT
-                      x: -170
-                      y: 54
-                      text: ""
-                      text_align: RIGHT
-                      text_line_space: 10
-                  - label:
-                      align: TOP_RIGHT
-                      x: -20
-                      y: 14
-                      text: "In use"
-                      text_font: font_small
-                      text_color: ${color_dim}
-                  - label:
-                      id: preset_now_values
-                      align: TOP_RIGHT
-                      x: -20
-                      y: 54
-                      text: ""
-                      text_align: RIGHT
-                      text_line_space: 10
+                text_font: font_title
+            - label:
+                x: 20
+                y: 110
+                text: "Voltage\nCurrent\nOVP\nOCP"
+                text_line_space: 10
+            - label:
+                align: TOP_RIGHT
+                x: -180
+                y: 80
+                text: "stored"
+                text_font: font_small
+                text_color: ${color_soft}
+            - label:
+                id: preset_values
+                align: TOP_RIGHT
+                x: -180
+                y: 110
+                text: ""
+                text_align: RIGHT
+                text_line_space: 10
+            - label:
+                align: TOP_RIGHT
+                x: -20
+                y: 80
+                text: "in use"
+                text_font: font_small
+                text_color: ${color_soft}
+            - label:
+                id: preset_now_values
+                align: TOP_RIGHT
+                x: -20
+                y: 110
+                text: ""
+                text_align: RIGHT
+                text_line_space: 10
             - button:
                 x: 12
-                y: 298
+                y: 306
                 width: 456
-                height: 76
-                bg_color: ${color_accent}
+                height: 74
                 on_click:
                   - lambda: id(psu)->load_preset(id(ui_preset));
                   - script.execute: {id: show_page, page: 0}
@@ -1443,14 +1344,15 @@ lvgl:
                       text: "Load"
                   - label:
                       align: CENTER
-                      y: 16
-                      text: "Turns the output off"
+                      y: 15
+                      text: "turns the output off"
                       text_font: font_small
+                      text_color: ${color_soft}
             - button:
                 x: 12
-                y: 386
+                y: 388
                 width: 456
-                height: 76
+                height: 74
                 on_long_press:
                   - lambda: |-
                       if (id(psu)->save_preset(id(ui_preset)))
@@ -1463,84 +1365,73 @@ lvgl:
                       text: "Hold to overwrite"
                   - label:
                       align: CENTER
-                      y: 16
-                      text: "with the values in use"
+                      y: 15
+                      text: "with what is in use"
                       text_font: font_small
-                      text_color: ${color_dim}
+                      text_color: ${color_soft}
             - button:
                 x: 12
-                y: 474
+                y: 470
                 width: 456
-                height: 76
+                height: 74
+                bg_opa: TRANSP
                 on_click:
                   - lvgl.widget.hide: preset_dialog
                 widgets:
                   - label:
                       align: CENTER
-                      text: "Cancel"
+                      text: "Back"
 
       # ================ keypad ================
       - obj:
+          <<: *sheet
           id: keypad
-          x: 0
-          y: 48
-          width: 480
-          height: 558
-          bg_color: ${color_background}
-          bg_opa: COVER
-          border_width: 0
-          radius: 0
-          pad_all: 0
-          scrollable: false
-          hidden: true
           widgets:
             - label:
                 id: keypad_title
-                align: TOP_LEFT
                 x: 20
-                y: 8
+                y: 14
                 text: ""
             - label:
                 id: keypad_entry
                 align: TOP_RIGHT
-                x: -64
-                y: 38
+                x: -76
+                y: 22
                 text: "0"
                 text_font: font_reading
             - label:
                 id: keypad_unit
                 align: TOP_RIGHT
                 x: -24
-                y: 82
+                y: 80
                 text: "V"
-                text_color: ${color_dim}
+                text_font: font_unit
             - label:
                 id: keypad_hint
-                align: TOP_LEFT
                 x: 20
-                y: 128
+                y: 152
                 text: ""
                 text_font: font_small
-                text_color: ${color_dim}
+                text_color: ${color_soft}
             - buttonmatrix:
                 id: keypad_keys
                 x: 12
-                y: 164
+                y: 188
                 width: 456
-                height: 386
+                height: 356
                 pad_all: 0
-                pad_row: 8
-                pad_column: 8
+                pad_row: 6
+                pad_column: 6
                 bg_opa: TRANSP
                 border_width: 0
                 items:
-                  bg_color: ${color_button}
+                  bg_color: ${color_key}
                   bg_opa: COVER
-                  radius: 12
+                  radius: 8
                   border_width: 0
                   shadow_width: 0
-                  text_color: ${color_text}
-                  text_font: font_large
+                  text_color: ${color_ink}
+                  text_font: font_title
                   pressed:
                     bg_color: ${color_pressed}
                 on_change:
@@ -1573,28 +1464,28 @@ lvgl:
             - button:
                 align: BOTTOM_RIGHT
                 x: -12
-                y: -8
-                width: 222
-                height: 90
-                radius: 12
-                bg_color: ${color_accent}
+                y: -6
+                width: 224
+                height: 84
+                bg_color: ${color_ink}
                 on_click:
                   - script.execute: {id: press_key, key: 14}
                 widgets:
                   - label:
                       align: CENTER
                       text: "Set"
-                      text_font: font_large
+                      text_font: font_title
+                      text_color: ${color_key}
 
       # ================ message ================
       - obj:
           id: message
-          align: TOP_MID
-          y: 6
-          width: 456
-          height: 44
-          radius: 12
-          bg_color: 0xF2F4F8
+          x: 0
+          y: 0
+          width: 480
+          height: 54
+          radius: 0
+          bg_color: ${color_ink}
           bg_opa: COVER
           border_width: 0
           pad_all: 0
@@ -1604,7 +1495,8 @@ lvgl:
           widgets:
             - label:
                 id: message_label
-                align: CENTER
+                align: LEFT_MID
+                x: 20
                 text: ""
                 text_font: font_small
-                text_color: 0x0B0E14
+                text_color: ${color_key}

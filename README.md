@@ -7,7 +7,7 @@ own: no PC, no Home Assistant.
 > **Status:** not yet tested on hardware. The firmware compiles, and the screen and the driver have been run against a
 > simulated DP100. Try it without a load first.
 
-![Four screens: monitor with voltage, current, power and a graph; keypad; presets; settings](docs/screens.png)
+![Four screens: the readout lit amber with the output on; the current highlighted while it is being limited; keypad; presets](docs/screens.png)
 
 - Voltage, current, power, CV/CC, input voltage and temperature
 - Graph of the last minute, 10 minutes or hour, showing peaks as short as one reading
@@ -35,8 +35,10 @@ The DP100 may need step 2 again each time it is powered up.
 ## Using it
 
 - **Turning on takes a long press**, turning off a touch.
-- **Tap a setpoint** for the keypad, or the number between − and + for another step size. Hold − or + to keep going.
-- **Tap the graph** for another time span. **Hold the counters** to reset them.
+- **Tap a setpoint** for the keypad, or *step* for another step size. Hold − or + to keep going.
+- **The readout lights up amber while the output is on**, and red when a protection has tripped. The current is shown
+  inverted while it is being limited.
+- **Tap the readout** for another graph time span. **Hold it** to reset the counters.
 - **Loading a preset turns the output off.**
 - **OVP and OCP belong to the active preset.** Changing them stores them there, with the present voltage and current.
 - **The DP100's own buttons are locked** while it is being read. *Settings → Hand over* releases them.
