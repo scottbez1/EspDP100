@@ -12,6 +12,8 @@ substitutions:
   font_medium: "gfonts://IBM Plex Sans Condensed@500"
   # How often the readings are redrawn
   screen_update_interval: 200ms
+  # How long to hold the button that turns the output on, in milliseconds
+  turn_on_hold_ms: "800"
 
   # The readout looks like an LCD whose backlight comes on with the output
   color_unlit: "0xB3BCB9"
@@ -67,6 +69,14 @@ interval:
       - script.execute: refresh
 
 script:
+  # Empties the output button; before it is full this also keeps the output off
+  - id: stop_hold
+    then:
+      - lambda: |-
+          lv_anim_delete(id(hold_fill), nullptr);
+          if (!lv_obj_is_hidden(id(hold_fill)))
+            lv_obj_set_hidden(id(hold_fill), true);
+
   # Readings, the output button and the graph; the rest when it has changed
   - id: refresh
     then:
@@ -202,6 +212,9 @@ script:
           set(id(output_detail_label), detail);
           lv_obj_set_y(id(output_label), detail.empty() ? 0 : -15);
           background(id(output_button), color);
+          // No longer something to hold for: it is on, has tripped or is gone
+          if (link == dp100::Link::PAUSED || !ready || no_input || fault != 0 || on)
+            id(stop_hold).execute();
           text_color(id(output_label), title_color);
           text_color(id(output_detail_label), title_color);
 
@@ -1346,16 +1359,48 @@ lvgl:
                   supply->set_output(false);
                 } else if (supply->ready() && supply->fault() != 0) {
                   supply->clear_fault();
+                } else if (supply->ready()) {
+                  // Fills up while it is held, and turns on when it is full. Letting go stops the animation.
+                  lv_obj_set_width(id(hold_fill), 92);
+                  lv_obj_set_hidden(id(hold_fill), false);
+                  lv_anim_t fill;
+                  lv_anim_init(&fill);
+                  lv_anim_set_var(&fill, id(hold_fill));
+                  lv_anim_set_values(&fill, 92, 456);
+                  lv_anim_set_duration(&fill, ${turn_on_hold_ms});
+                  lv_anim_set_exec_cb(&fill, [](void *obj, int32_t width) {
+                    lv_obj_set_width(static_cast<lv_obj_t *>(obj), width);
+                  });
+                  lv_anim_set_completed_cb(&fill, [](lv_anim_t *) {
+                    if (id(psu)->ready() && !id(psu)->output_on() && id(psu)->fault() == 0)
+                      id(psu)->set_output(true);
+                  });
+                  lv_anim_start(&fill);
+                  return;
                 } else {
                   return;
                 }
                 // This touch has done its work, even if it lasts
                 lv_indev_wait_release(lv_indev_active());
-          on_long_press:
-            - lambda: |-
-                if (id(psu)->ready() && !id(psu)->output_on() && id(psu)->fault() == 0)
-                  id(psu)->set_output(true);
+          on_release:
+            - script.execute: stop_hold
+          on_press_lost:
+            - script.execute: stop_hold
           widgets:
+            - obj:
+                id: hold_fill
+                x: 0
+                y: 0
+                width: 92
+                height: 92
+                radius: 46
+                bg_color: ${color_lit}
+                bg_opa: COVER
+                border_width: 0
+                pad_all: 0
+                scrollable: false
+                clickable: false
+                hidden: true
             - label:
                 id: output_label
                 align: CENTER

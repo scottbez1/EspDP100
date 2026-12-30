@@ -34,7 +34,7 @@ The DP100 may need step 2 again each time it is powered up.
 
 ## Using it
 
-- **Turning on takes a long press**, turning off a touch.
+- **Hold the button to turn on:** it fills up, and the output comes on when it is full. Turning off takes a touch.
 - **Tap a setpoint** for the keypad, or *step* for another step size. Hold − or + to keep going.
 - **The readout lights up amber while the output is on**, and red when a protection has tripped. The current is shown
   inverted while it is being limited.
