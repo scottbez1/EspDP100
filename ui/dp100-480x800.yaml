@@ -17,12 +17,14 @@ substitutions:
   color_unlit: "0xB3BCB9"
   color_lit: "0xFFB21A"
   color_fault: "0xE5533A"
-  color_body: "0xDDE1E3"
-  color_key: "0xF6F8F8"
-  color_pressed: "0xC3CACD"
-  color_line: "0xC6CCCF"
   color_ink: "0x1A1D21"
-  color_soft: "0x5C646B"
+  # Everything around it is warm black, so that only the readout shines
+  color_body: "0x15130F"
+  color_key: "0x2E2A22"
+  color_pressed: "0x4A4335"
+  color_fill: "0x66460A"
+  color_text: "0xF8F0DE"
+  color_soft: "0xC8BEA8"
 
 esphome:
   merge_warnings: false # the widgets below override parts of anchors on purpose
@@ -110,7 +112,7 @@ script:
           } else if (fault != 0) {
             state = str_sprintf("%s tripped", dp100::fault_name(fault));
           } else if (on) {
-            state = limiting ? "Constant current" : "Constant voltage";
+            state = "Output on";
           } else {
             state = "Output off";
           }
@@ -119,6 +121,21 @@ script:
           background(id(bar), light);
           set(id(state_label), state);
           set(id(bar_state_label), state);
+
+          // What is in charge, or what tripped, shows next to the number it is about
+          const auto chip = [&](lv_obj_t *obj, const char *text, uint32_t back, uint32_t front) {
+            hide(obj, text == nullptr);
+            if (text == nullptr)
+              return;
+            set(lv_obj_get_child(obj, 0), text);
+            background(obj, back);
+            text_color(lv_obj_get_child(obj, 0), front);
+          };
+          const char *volts_chip = fault == dp100::FAULT_OVP ? "OVP" : fault == dp100::FAULT_REP ? "REP" : on && !limiting ? "CV" : nullptr;
+          chip(id(voltage_chip), volts_chip, ${color_ink}, light);
+          chip(id(current_chip), fault == dp100::FAULT_OCP ? "OCP" : limiting ? "CC" : nullptr,
+               limiting ? ${color_lit} : ${color_ink}, limiting ? ${color_ink} : light);
+          chip(id(power_chip), fault == dp100::FAULT_OPP ? "OPP" : nullptr, ${color_ink}, light);
 
           // ---- readings ----
           const std::string volts_text = number("%.3f", supply->voltage());
@@ -131,6 +148,14 @@ script:
           set(id(current_set_label), ready ? str_sprintf("%.3f A", supply->current_setpoint()) : "--");
           set(id(input_label),
               ready ? str_sprintf("%.1f V in   %.0f °C", supply->input_voltage(), supply->temperature()) : "");
+          // How much of the setpoint is used: a full bar is the one that is in charge
+          const auto fill = [&](lv_obj_t *bar, float measured, float setpoint) {
+            const int part = on && setpoint > 0 ? std::clamp<int>(std::lround(measured / setpoint * 1000), 0, 1000) : 0;
+            if (part != lv_bar_get_value(bar))
+              lv_bar_set_value(bar, part, LV_ANIM_OFF);
+          };
+          fill(id(voltage_fill), supply->voltage(), supply->voltage_setpoint());
+          fill(id(current_fill), supply->current(), supply->current_setpoint());
           const auto &totals = supply->totals();
           const unsigned seconds = totals.seconds();
           set(id(totals_label), str_sprintf("%.4f Ah   %.3f Wh", totals.amp_hours(), totals.watt_hours()));
@@ -147,12 +172,12 @@ script:
 
           // ---- output button ----
           std::string title, detail;
-          // Dark: turns on. Red: turns off or clears. Pale: nothing to do.
-          uint32_t color = ${color_pressed}, title_color = ${color_soft};
+          // Light: turns on. Red: turns off or clears. Dark: nothing to do.
+          uint32_t color = ${color_key}, title_color = ${color_soft};
           if (link == dp100::Link::PAUSED) {
             title = "Take control";
             detail = "The DP100's own buttons are in use";
-            color = ${color_ink};
+            color = ${color_text};
           } else if (!ready) {
             title = link == dp100::Link::CONNECTING ? "Connecting" : "Not connected";
             detail = link == dp100::Link::NO_ANSWER ? "The DP100 does not answer" : "";
@@ -169,11 +194,9 @@ script:
           } else {
             title = "Hold to turn on";
             detail = str_sprintf("%.2f V, up to %.3f A", supply->voltage_setpoint(), supply->current_setpoint());
-            color = ${color_ink};
+            color = ${color_text};
           }
-          if (color == ${color_ink})
-            title_color = ${color_key};
-          else if (color == ${color_fault})
+          if (color != ${color_key})
             title_color = ${color_ink};
           set(id(output_label), title);
           set(id(output_detail_label), detail);
@@ -242,7 +265,7 @@ script:
             const bool active = ready && setpoints.preset == i;
             lv_obj_set_state(cards[i], LV_STATE_CHECKED, active);
             for (int label = 0; label < 3; label++)
-              text_color(lv_obj_get_child(cards[i], label), active ? ${color_key} : ${color_ink});
+              text_color(lv_obj_get_child(cards[i], label), active ? ${color_lit} : ${color_text});
           }
           const auto &preset = driver.preset(id(ui_preset));
           set(id(preset_title), str_sprintf("Preset %d", id(ui_preset)));
@@ -452,7 +475,7 @@ script:
               break;
           }
           lv_label_set_text(id(keypad_entry), text.empty() ? "0" : text.c_str());
-          lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(text.empty() ? ${color_soft} : ${color_ink}),
+          lv_obj_set_style_text_color(id(keypad_entry), lv_color_hex(text.empty() ? ${color_soft} : ${color_text}),
                                       LV_PART_MAIN);
 
   # ---- presets and settings ----
@@ -534,12 +557,12 @@ lvgl:
 
   theme:
     label:
-      text_color: ${color_ink}
+      text_color: ${color_text}
     button:
       bg_color: ${color_key}
       bg_opa: COVER
       bg_grad_dir: NONE
-      radius: 8
+      radius: 100 # as round as the height allows
       border_width: 0
       shadow_width: 0
       pad_all: 0
@@ -575,11 +598,13 @@ lvgl:
             widgets:
               - label:
                   id: state_label
+                  text_color: ${color_ink}
                   x: 16
                   y: 10
                   text: ""
               - label:
                   id: input_label
+                  text_color: ${color_ink}
                   align: TOP_RIGHT
                   x: -16
                   y: 14
@@ -587,6 +612,7 @@ lvgl:
                   text_font: font_small
               - label:
                   id: connect_hint_label
+                  text_color: ${color_ink}
                   x: 16
                   y: 120
                   width: 430
@@ -606,24 +632,47 @@ lvgl:
                   widgets:
                     # ---- voltage ----
                     - label: &reading
+                        text_color: ${color_ink}
                         id: voltage_label
                         x: 12
                         y: -12
                         text: "--"
                         text_font: font_reading
                     - label: &unit
+                        text_color: ${color_ink}
                         align: TOP_RIGHT
                         x: -16
                         y: 6
                         text: "V"
                         text_font: font_unit
                     - label: &scale
+                        text_color: ${color_ink}
                         id: voltage_scale_label
                         align: TOP_RIGHT
                         x: -16
                         y: 80
                         text: ""
                         text_font: font_small
+                    - obj: &chip
+                        id: voltage_chip
+                        align: TOP_RIGHT
+                        x: -54
+                        y: 18
+                        width: 64
+                        height: 36
+                        radius: 18
+                        bg_color: ${color_ink}
+                        bg_opa: COVER
+                        border_width: 0
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        hidden: true
+                        widgets:
+                          - label:
+                              align: CENTER
+                              text: ""
+                              text_color: ${color_lit}
                     - line: &trace
                         id: voltage_line
                         x: 16
@@ -648,16 +697,57 @@ lvgl:
                           - label: {<<: *reading, id: current_label}
                           - label: {<<: *unit, id: current_unit, text: "A"}
                           - label: {<<: *scale, id: current_scale_label}
+                          - obj:
+                              id: current_chip
+                              align: TOP_RIGHT
+                              x: -54
+                              y: 18
+                              width: 64
+                              height: 36
+                              radius: 18
+                              bg_color: ${color_ink}
+                              bg_opa: COVER
+                              border_width: 0
+                              pad_all: 0
+                              scrollable: false
+                              clickable: false
+                              hidden: true
+                              widgets:
+                                - label:
+                                    align: CENTER
+                                    text: ""
+                                    text_color: ${color_lit}
                           - line: {<<: *trace, id: current_line}
                     # ---- power and counters ----
                     - label:
                         id: power_label
+                        text_color: ${color_ink}
                         x: 16
                         y: 350
                         text: ""
                         text_font: font_title
+                    - obj:
+                        id: power_chip
+                        x: 142
+                        y: 354
+                        width: 64
+                        height: 36
+                        radius: 18
+                        bg_color: ${color_ink}
+                        bg_opa: COVER
+                        border_width: 0
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        hidden: true
+                        widgets:
+                          - label:
+                              align: CENTER
+                              text: ""
+                              text_color: ${color_lit}
                     - label:
                         id: totals_label
+                        text_color: ${color_ink}
                         align: TOP_RIGHT
                         x: -16
                         y: 345
@@ -665,6 +755,7 @@ lvgl:
                         text_font: font_small
                     - label:
                         id: time_label
+                        text_color: ${color_ink}
                         align: TOP_RIGHT
                         x: -16
                         y: 370
@@ -672,10 +763,10 @@ lvgl:
                         text_font: font_small
         # ---- setpoints ----
         - button:
-            x: 12
-            y: 458
-            width: 76
-            height: 66
+            x: 16
+            y: 464
+            width: 64
+            height: 64
             on_short_click: &voltage_down
               - script.execute: {id: step_voltage, direction: -1}
             on_long_press_repeat: *voltage_down
@@ -684,24 +775,48 @@ lvgl:
                   align: CENTER
                   text: "−"
                   text_font: font_title
+        - bar:
+            id: voltage_fill
+            x: 88
+            y: 464
+            width: 220
+            height: 64
+            radius: 32
+            min_value: 0
+            max_value: 1000
+            value: 0
+            bg_color: ${color_key}
+            bg_opa: COVER
+            indicator:
+              radius: 32
+              bg_color: ${color_fill}
+              bg_opa: COVER
         - button:
-            x: 92
-            y: 458
-            width: 196
-            height: 66
+            x: 88
+            y: 464
+            width: 220
+            height: 64
+            bg_opa: TRANSP
             on_click:
               - script.execute: {id: open_keypad, field: 0}
             widgets:
               - label:
+                  align: LEFT_MID
+                  x: 22
+                  text: "set"
+                  text_font: font_small
+                  text_color: ${color_soft}
+              - label:
                   id: voltage_set_label
-                  align: CENTER
+                  align: RIGHT_MID
+                  x: -22
                   text: "--"
                   text_font: font_title
         - button:
-            x: 292
-            y: 458
-            width: 76
-            height: 66
+            x: 320
+            y: 464
+            width: 64
+            height: 64
             on_short_click: &voltage_up
               - script.execute: {id: step_voltage, direction: 1}
             on_long_press_repeat: *voltage_up
@@ -711,10 +826,10 @@ lvgl:
                   text: "+"
                   text_font: font_title
         - button:
-            x: 376
-            y: 458
-            width: 92
-            height: 66
+            x: 396
+            y: 464
+            width: 68
+            height: 64
             bg_opa: TRANSP
             on_click:
               - lambda: |-
@@ -734,10 +849,10 @@ lvgl:
                   y: 11
                   text: "0.1"
         - button:
-            x: 12
-            y: 530
-            width: 76
-            height: 66
+            x: 16
+            y: 538
+            width: 64
+            height: 64
             on_short_click: &current_down
               - script.execute: {id: step_current, direction: -1}
             on_long_press_repeat: *current_down
@@ -746,24 +861,48 @@ lvgl:
                   align: CENTER
                   text: "−"
                   text_font: font_title
+        - bar:
+            id: current_fill
+            x: 88
+            y: 538
+            width: 220
+            height: 64
+            radius: 32
+            min_value: 0
+            max_value: 1000
+            value: 0
+            bg_color: ${color_key}
+            bg_opa: COVER
+            indicator:
+              radius: 32
+              bg_color: ${color_fill}
+              bg_opa: COVER
         - button:
-            x: 92
-            y: 530
-            width: 196
-            height: 66
+            x: 88
+            y: 538
+            width: 220
+            height: 64
+            bg_opa: TRANSP
             on_click:
               - script.execute: {id: open_keypad, field: 1}
             widgets:
               - label:
+                  align: LEFT_MID
+                  x: 22
+                  text: "limit"
+                  text_font: font_small
+                  text_color: ${color_soft}
+              - label:
                   id: current_set_label
-                  align: CENTER
+                  align: RIGHT_MID
+                  x: -22
                   text: "--"
                   text_font: font_title
         - button:
-            x: 292
-            y: 530
-            width: 76
-            height: 66
+            x: 320
+            y: 538
+            width: 64
+            height: 64
             on_short_click: &current_up
               - script.execute: {id: step_current, direction: 1}
             on_long_press_repeat: *current_up
@@ -773,10 +912,10 @@ lvgl:
                   text: "+"
                   text_font: font_title
         - button:
-            x: 376
-            y: 530
-            width: 92
-            height: 66
+            x: 396
+            y: 538
+            width: 68
+            height: 64
             bg_opa: TRANSP
             on_click:
               - lambda: |-
@@ -803,20 +942,16 @@ lvgl:
       widgets:
         - button: &preset
             id: preset_0
-            x: 0
-            y: 54
-            width: 480
-            height: 54
+            x: 12
+            y: 58
+            width: 456
+            height: 52
             bg_opa: TRANSP
-            radius: 0
-            border_width: 1
-            border_side: BOTTOM
-            border_color: ${color_line}
             pressed:
               bg_opa: COVER
             checked:
               bg_opa: COVER
-              bg_color: ${color_ink}
+              bg_color: ${color_key}
             on_click:
               - script.execute: {id: open_preset, index: 0}
             widgets:
@@ -835,7 +970,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_1
-            y: 108
+            y: 112
             on_click:
               - script.execute: {id: open_preset, index: 1}
             widgets:
@@ -845,7 +980,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_2
-            y: 162
+            y: 166
             on_click:
               - script.execute: {id: open_preset, index: 2}
             widgets:
@@ -855,7 +990,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_3
-            y: 216
+            y: 220
             on_click:
               - script.execute: {id: open_preset, index: 3}
             widgets:
@@ -865,7 +1000,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_4
-            y: 270
+            y: 274
             on_click:
               - script.execute: {id: open_preset, index: 4}
             widgets:
@@ -875,7 +1010,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_5
-            y: 324
+            y: 328
             on_click:
               - script.execute: {id: open_preset, index: 5}
             widgets:
@@ -885,7 +1020,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_6
-            y: 378
+            y: 382
             on_click:
               - script.execute: {id: open_preset, index: 6}
             widgets:
@@ -895,7 +1030,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_7
-            y: 432
+            y: 436
             on_click:
               - script.execute: {id: open_preset, index: 7}
             widgets:
@@ -905,7 +1040,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_8
-            y: 486
+            y: 490
             on_click:
               - script.execute: {id: open_preset, index: 8}
             widgets:
@@ -915,7 +1050,7 @@ lvgl:
         - button:
             <<: *preset
             id: preset_9
-            y: 540
+            y: 544
             on_click:
               - script.execute: {id: open_preset, index: 9}
             widgets:
@@ -956,7 +1091,7 @@ lvgl:
                   radius: 0
                   border_width: 1
                   border_side: BOTTOM
-                  border_color: ${color_line}
+                  border_color: ${color_key}
                   pad_all: 0
                   scrollable: false
                   widgets:
@@ -1056,9 +1191,11 @@ lvgl:
                         width: 72
                         height: 38
                         bg_color: ${color_pressed}
+                        knob:
+                          bg_color: ${color_text}
                         indicator:
                           checked:
-                            bg_color: ${color_ink}
+                            bg_color: ${color_lit}
                         on_change:
                           - script.execute: {id: change_system, setting: 3, value: !lambda "return x;"}
               - obj:
@@ -1141,9 +1278,9 @@ lvgl:
                         bg_color: ${color_pressed}
                         bg_opa: COVER
                         indicator:
-                          bg_color: ${color_ink}
+                          bg_color: ${color_lit}
                         knob:
-                          bg_color: ${color_key}
+                          bg_color: ${color_text}
                           pad_all: 8
                         on_change:
                           - light.turn_on:
@@ -1179,22 +1316,24 @@ lvgl:
           widgets:
             - label:
                 id: bar_state_label
+                text_color: ${color_ink}
                 align: LEFT_MID
                 x: 20
                 text: ""
                 text_font: font_small
             - label:
                 id: bar_values_label
+                text_color: ${color_ink}
                 align: RIGHT_MID
                 x: -20
                 text: ""
       - button:
           id: output_button
           x: 12
-          y: 612
+          y: 616
           width: 456
-          height: 100
-          bg_color: ${color_pressed}
+          height: 92
+          bg_color: ${color_key}
           pressed:
             bg_opa: 85%
           # Everything but turning on acts at once
@@ -1232,19 +1371,15 @@ lvgl:
       - button: &nav_button
           id: nav_monitor
           x: 12
-          y: 724
+          y: 726
           width: 148
-          height: 64
+          height: 56
           bg_opa: TRANSP
-          radius: 0
-          border_width: 4
-          border_side: BOTTOM
-          border_color: ${color_body}
           state:
             checked: true
           checked:
-            bg_opa: TRANSP
-            border_color: ${color_ink}
+            bg_opa: COVER
+            bg_color: ${color_key}
           on_click:
             - script.execute: {id: show_page, page: 0}
           widgets:
@@ -1427,10 +1562,10 @@ lvgl:
                 items:
                   bg_color: ${color_key}
                   bg_opa: COVER
-                  radius: 8
+                  radius: 42
                   border_width: 0
                   shadow_width: 0
-                  text_color: ${color_ink}
+                  text_color: ${color_text}
                   text_font: font_title
                   pressed:
                     bg_color: ${color_pressed}
@@ -1467,7 +1602,7 @@ lvgl:
                 y: -6
                 width: 224
                 height: 84
-                bg_color: ${color_ink}
+                bg_color: ${color_text}
                 on_click:
                   - script.execute: {id: press_key, key: 14}
                 widgets:
@@ -1475,7 +1610,7 @@ lvgl:
                       align: CENTER
                       text: "Set"
                       text_font: font_title
-                      text_color: ${color_key}
+                      text_color: ${color_ink}
 
       # ================ message ================
       - obj:
@@ -1485,7 +1620,7 @@ lvgl:
           width: 480
           height: 54
           radius: 0
-          bg_color: ${color_ink}
+          bg_color: ${color_text}
           bg_opa: COVER
           border_width: 0
           pad_all: 0
@@ -1499,4 +1634,4 @@ lvgl:
                 x: 20
                 text: ""
                 text_font: font_small
-                text_color: ${color_key}
+                text_color: ${color_ink}

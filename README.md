@@ -38,6 +38,8 @@ The DP100 may need step 2 again each time it is powered up.
 - **Tap a setpoint** for the keypad, or *step* for another step size. Hold − or + to keep going.
 - **The readout lights up amber while the output is on**, and red when a protection has tripped. The current is shown
   inverted while it is being limited.
+- **CV or CC shows next to the value that is being held.** The bars behind the setpoints fill with what is measured, so
+  the full one is in charge. A tripped protection shows next to its value too.
 - **Tap the readout** for another graph time span. **Hold it** to reset the counters.
 - **Loading a preset turns the output off.**
 - **OVP and OCP belong to the active preset.** Changing them stores them there, with the present voltage and current.

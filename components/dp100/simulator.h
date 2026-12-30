@@ -185,7 +185,8 @@ class Simulator {
 
   Report reading_() {
     float voltage = this->voltage_, current = this->current_;
-    if (this->noise && this->output_on) {
+    // Not while the current is being limited: then it is the supply that decides
+    if (this->noise && this->output_on && !this->cc_) {
       // A load with some life in it: slow drift and a burst every few seconds
       const float t = this->now_ * 1e-3f;
       const float burst = std::fmod(t, 7.0f) < 0.6f ? 0.35f : 0.0f;
