@@ -4,8 +4,9 @@ A touch screen remote for the ALIENTEK DP100 power supply. An ESPHome component 
 [webdp100](https://github.com/scottbez1/webdp100) does with a browser, and LVGL does the rest in YAML. It works on its
 own: no PC, no Home Assistant.
 
-> **Status:** not yet tested on hardware. The firmware compiles, and the screen and the driver have been run against a
-> simulated DP100. Try it without a load first.
+<img src="docs/photo.jpg" width="400" alt="The remote standing behind a DP100: both show 2.48 V and 0.004 A, with the current being limited" />
+
+> **Status:** runs on real hardware, as in the photo. Try it without a load first.
 
 ![Four screens: the readout lit amber with the output on; the current highlighted while it is being limited; keypad; presets](docs/screens.png)
 
