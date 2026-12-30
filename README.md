@@ -8,6 +8,8 @@ own: no PC, no Home Assistant.
 
 > **Status:** runs on real hardware, as in the photo. Try it without a load first.
 
+https://github.com/user-attachments/assets/c48dbdc4-aab7-4a24-838a-5bd8816cd13e
+
 ![Four screens: the readout lit amber with the output on; the current highlighted while it is being limited; keypad; presets](docs/screens.png)
 
 - Voltage, current, power, CV/CC, input voltage and temperature
