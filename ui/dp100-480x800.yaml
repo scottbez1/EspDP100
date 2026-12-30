@@ -224,8 +224,8 @@ script:
           set(id(connect_hint_label),
               link == dp100::Link::PAUSED
                   ? "Use the buttons on the DP100. The output stays as it is."
-                  : "Double-tap the left button on the DP100 to set it to USBD mode. Then connect its USB-A port to "
-                    "the high speed USB-C port of this screen.");
+                  : "The DP100 should show USBD. If it shows USBH, double-tap its left button first. Then connect its "
+                    "USB-A port to the high speed USB-C port of this screen.");
           const auto window = static_cast<dp100::Window>(id(ui_window));
           const auto &history = supply->history();
           const uint32_t version = history.version(window) * 4 + window;

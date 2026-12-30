@@ -25,13 +25,13 @@ own: no PC, no Home Assistant.
 JC4880P443. Provide the secrets it names and flash it. For chips before revision 3, set `engineering_sample: true`.
 Use ESPHome 2026.12.3 or later.
 
-1. **Power the board through its full speed USB-C port.**
-2. **Set the DP100 to USBD mode before connecting it:** double-tap ◀ on its main screen. In the other mode (USBH) its USB
-   port supplies 5 V, which would then meet the board's own 5 V.
-3. **Connect the DP100's USB-A port to the board's high speed USB-C port** with an ordinary USB-A to USB-C cable, without
-   a hub. [Which port is which](https://github.com/scottbez1/EspThermalCam#usb-ports-on-the-guition-board)
+![Wiring: the Guition board gets power through its upper, full speed USB-C port. A USB-A to USB-C cable goes from its lower, high speed USB-C port to the USB-A port on the right side of the DP100. The DP100 gets its own power through the USB-C port above that.](docs/wiring.svg)
 
-The DP100 may need step 2 again each time it is powered up.
+1. **Power the board through its full speed USB-C port.**
+2. **Check that the DP100's screen shows USBD,** which is the default. If it shows USBH, double-tap ◀ to switch before
+   connecting anything: in that mode its USB-A port supplies 5 V, which would then meet the board's own 5 V.
+3. **Connect the DP100's USB-A port to the board's high speed USB-C port** with an ordinary USB-A to USB-C cable, without
+   a hub.
 
 ## Using it
 

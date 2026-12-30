@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1220" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Connecting the Guition JC4880P443 to a DP100</title>
+  <desc id="desc">The Guition board, seen from the back with the pin header on the right, gets power through its upper, full speed USB-C port. A USB-A to USB-C cable goes from its lower, high speed USB-C port to the USB-A port of the DP100, which is the lower one on its right side. The DP100 gets its own power through the USB-C port above that. The DP100 has to be in USBD mode, its default.</desc>
+  <rect width="1500" height="1220" rx="12" fill="#fff"/>
+
+  <!-- ======== Guition JC4880P443, from the back ======== -->
+
+  <!-- display frame, panel and circuit board -->
+  <rect x="10" y="12" width="1000" height="586" rx="18" fill="#4a4d52"/>
+  <rect x="32" y="32" width="916" height="540" fill="#c9ccd1"/>
+  <path d="M130 32H888Q944 36 944 96V456H890Q874 456 874 472V572H130Z" fill="#1b1e23"/>
+  <g fill="#1b1e23" stroke="#c9a24a" stroke-width="6"><circle cx="147" cy="50" r="12"/><circle cx="710" cy="52" r="12"/><circle cx="144" cy="550" r="12"/><circle cx="710" cy="553" r="12"/></g>
+
+  <!-- landmarks -->
+  <path d="M18 185H32V232H190V440H172V506H18Z" fill="#e09a2b"/>
+  <rect x="190" y="200" width="48" height="196" rx="3" fill="#e9e6da"/>
+  <rect x="283" y="182" width="250" height="248" rx="4" fill="#aeb2b8" stroke="#c9a24a" stroke-width="5" stroke-dasharray="7 6"/>
+  <rect x="540" y="36" width="138" height="130" rx="4" fill="#d5d7da"/>
+  <g fill="#e9e6da">
+    <rect x="386" y="32" width="78" height="32" rx="3"/>
+    <rect x="742" y="32" width="70" height="32" rx="3"/>
+    <rect x="326" y="540" width="58" height="32" rx="3"/>
+    <rect x="456" y="536" width="92" height="36" rx="3"/>
+    <rect x="570" y="536" width="94" height="36" rx="3"/>
+    <rect x="828" y="390" width="38" height="92" rx="3"/>
+  </g>
+  <g fill="#8d939b">
+    <rect x="178" y="28" width="38" height="24" rx="3"/>
+    <rect x="230" y="28" width="38" height="24" rx="3"/>
+    <rect x="832" y="28" width="38" height="24" rx="3"/>
+  </g>
+  <rect x="876" y="152" width="62" height="302" rx="3" fill="#07080a"/>
+  <g fill="#c9a24a"><rect x="887" y="161" width="13" height="13" rx="2"/><rect x="914" y="161" width="13" height="13" rx="2"/><rect x="887" y="183.5" width="13" height="13" rx="2"/><rect x="914" y="183.5" width="13" height="13" rx="2"/><rect x="887" y="206" width="13" height="13" rx="2"/><rect x="914" y="206" width="13" height="13" rx="2"/><rect x="887" y="228.5" width="13" height="13" rx="2"/><rect x="914" y="228.5" width="13" height="13" rx="2"/><rect x="887" y="251" width="13" height="13" rx="2"/><rect x="914" y="251" width="13" height="13" rx="2"/><rect x="887" y="273.5" width="13" height="13" rx="2"/><rect x="914" y="273.5" width="13" height="13" rx="2"/><rect x="887" y="296" width="13" height="13" rx="2"/><rect x="914" y="296" width="13" height="13" rx="2"/><rect x="887" y="318.5" width="13" height="13" rx="2"/><rect x="914" y="318.5" width="13" height="13" rx="2"/><rect x="887" y="341" width="13" height="13" rx="2"/><rect x="914" y="341" width="13" height="13" rx="2"/><rect x="887" y="363.5" width="13" height="13" rx="2"/><rect x="914" y="363.5" width="13" height="13" rx="2"/><rect x="887" y="386" width="13" height="13" rx="2"/><rect x="914" y="386" width="13" height="13" rx="2"/><rect x="887" y="408.5" width="13" height="13" rx="2"/><rect x="914" y="408.5" width="13" height="13" rx="2"/><rect x="887" y="431" width="13" height="13" rx="2"/><rect x="914" y="431" width="13" height="13" rx="2"/></g>
+
+  <g font-size="24" text-anchor="middle">
+    <text x="408" y="296" font-weight="bold" fill="#1b1e23">ESP32-P4</text>
+    <text x="408" y="326" fill="#1b1e23">+ ESP32-C6</text>
+    <text x="609" y="109" fill="#1b1e23">SD card</text>
+    <text x="700" y="392" fill="#fff" font-weight="bold">JC4880P443</text>
+    <text x="746" y="444" fill="#fff">4 pin</text>
+    <text x="746" y="472" fill="#fff">connector</text>
+    <text transform="translate(970 412) rotate(90)" fill="#fff">pin header</text>
+  </g>
+  <path d="M803 450H822" stroke="#fff" stroke-width="3"/>
+
+  <!-- ======== DP100, from above ======== -->
+
+  <!-- output jacks -->
+  <g>
+    <rect x="48" y="784" width="46" height="62" rx="5" fill="#d9a55b"/><rect x="62" y="782" width="9" height="66" rx="4" fill="#15171a"/>
+    <rect x="48" y="929" width="46" height="62" rx="5" fill="#d9a55b"/><rect x="62" y="927" width="9" height="66" rx="4" fill="#b3261e"/>
+  </g>
+  <!-- housing, with the sloped front -->
+  <path d="M90 720Q90 680 130 680H820Q860 680 860 720V1095H90Z" fill="#3a3d42"/>
+  <path d="M90 1095H860L851 1146Q845 1178 813 1178H137Q105 1178 99 1146Z" fill="#2b2e32"/>
+  <path d="M90 1095H860" stroke="#54585f" stroke-width="3"/>
+  <!-- screen -->
+  <rect x="132" y="1098" width="272" height="76" rx="8" fill="#0b0c0e"/>
+  <rect x="172" y="1104" width="192" height="64" fill="#1c2330"/>
+  <g font-weight="bold" font-size="20" text-anchor="end"><text x="356" y="1123" fill="#ffe14d">12.00 V</text><text x="356" y="1143" fill="#6fdc6f">0.686 A</text><text x="356" y="1163" fill="#d58cff">8.23 W</text></g>
+  <g fill="#8fa3bd"><rect x="180" y="1109" width="56" height="13" rx="2"/><rect x="180" y="1128" width="56" height="13" rx="2"/><rect x="180" y="1147" width="56" height="13" rx="2"/></g>
+  <!-- buttons and wheel -->
+  <g fill="#1b1d20" stroke="#5b6067" stroke-width="3"><circle cx="462" cy="1128" r="20"/><circle cx="543" cy="1128" r="20"/><circle cx="624" cy="1128" r="20"/></g>
+  <g fill="#e6e8eb"><path d="M471 1154v16l-18-8z"/><rect x="535" y="1154" width="16" height="16"/><path d="M615 1154v16l18-8z"/></g>
+  <rect x="722" y="1100" width="102" height="66" rx="8" fill="#0b0c0e"/>
+  <path d="M746 1108l-14 50M756 1108l-14 50M766 1108l-14 50M776 1108l-14 50M786 1108l-14 50M796 1108l-14 50M806 1108l-14 50M816 1108l-14 50M732 1108l14 50M742 1108l14 50M752 1108l14 50M762 1108l14 50M772 1108l14 50M782 1108l14 50M792 1108l14 50M802 1108l14 50" stroke="#3d4147" stroke-width="3"/>
+  <!-- ports on the right side -->
+  <rect x="846" y="762" width="18" height="54" rx="6" fill="#c9ccd1"/>
+  <rect x="846" y="908" width="18" height="72" rx="3" fill="#c9ccd1"/>
+  <g fill="#fff" font-size="24">
+    <text x="475" y="880" font-size="44" font-weight="bold" text-anchor="middle">DP100</text>
+    <text x="112" y="823">Output −</text>
+    <text x="112" y="968">Output +</text>
+    <text x="836" y="797" text-anchor="end">USB-C, power in</text>
+    <text x="836" y="952" text-anchor="end">USB-A, data</text>
+  </g>
+
+  <!-- ======== cables ======== -->
+  <g fill="none" stroke-linejoin="round">
+    <path d="M850 326H1012Q1042 326 1042 356V914Q1042 944 1012 944H960" stroke="#fff" stroke-width="26"/><path d="M850 326H1012Q1042 326 1042 356V914Q1042 944 1012 944H960" stroke="#c62f0c" stroke-width="14"/>
+    <path d="M850 228H1084" stroke="#fff" stroke-width="26"/><path d="M850 228H1084" stroke="#1257c4" stroke-width="14"/>
+    <!-- passes over the data cable -->
+    <path d="M930 789H1084" stroke="#fff" stroke-width="26"/><path d="M930 789H1084" stroke="#1257c4" stroke-width="14"/>
+  </g>
+  <g>
+    <rect x="808" y="182" width="64" height="92" rx="16" fill="#1257c4" stroke="#fff" stroke-width="4"/>
+    <rect x="829" y="198" width="22" height="60" rx="11" fill="none" stroke="#dfe8f7" stroke-width="4"/>
+    <rect x="808" y="280" width="64" height="92" rx="16" fill="#c62f0c" stroke="#fff" stroke-width="4"/>
+    <rect x="829" y="296" width="22" height="60" rx="11" fill="none" stroke="#fbe3dd" stroke-width="4"/>
+  </g>
+  <!-- plugs at the DP100 -->
+  <rect x="862" y="774" width="22" height="30" rx="4" fill="#aeb2b8"/>
+  <rect x="882" y="766" width="62" height="46" rx="12" fill="#1257c4"/>
+  <rect x="862" y="916" width="38" height="56" fill="#aeb2b8"/>
+  <g fill="#5b6067"><rect x="874" y="926" width="12" height="12"/><rect x="874" y="950" width="12" height="12"/></g>
+  <rect x="898" y="908" width="76" height="72" rx="12" fill="#c62f0c"/>
+
+  <!-- ======== labels ======== -->
+  <path d="M1042 498H1086" stroke="#c62f0c" stroke-width="6"/>
+  <rect x="1082" y="154" width="398" height="148" rx="12" fill="#1257c4"/>
+  <rect x="1082" y="410" width="398" height="176" rx="12" fill="#c62f0c"/>
+  <rect x="1082" y="702" width="398" height="174" rx="12" fill="#1257c4"/>
+  <rect x="1084" y="1000" width="394" height="174" rx="12" fill="#fff4d6" stroke="#d99a00" stroke-width="4"/>
+  <g fill="#fff" font-size="26">
+    <g font-size="32" font-weight="bold"><text x="1104" y="200">Power for the Guition</text><text x="1104" y="456">USB-A to USB-C cable</text><text x="1104" y="748">Power for the DP100</text></g>
+    <text x="1104" y="243">Full speed USB-C port</text>
+    <text x="1104" y="277">5 V supply</text>
+    <text x="1104" y="499">Guition: high speed</text>
+    <text x="1104" y="533">USB-C port</text>
+    <text x="1104" y="567">DP100: USB-A port</text>
+    <text x="1104" y="791">USB-C PD charger, or</text>
+    <text x="1104" y="825">other supply with</text>
+    <text x="1104" y="859">5 to 32 V</text>
+  </g>
+  <g fill="#1b1e23" font-size="26">
+    <text x="1104" y="1046" font-size="32" font-weight="bold">Mode: USBD (default)</text>
+    <text x="1104" y="1089">If its screen shows USBH,</text>
+    <text x="1104" y="1123">double-tap</text>
+    <path d="M1254 1103v22l-24-11z"/>
+    <text x="1266" y="1123">before</text>
+    <text x="1104" y="1157">connecting USB-A</text>
+  </g>
+</svg>
